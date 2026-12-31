@@ -5,6 +5,7 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
@@ -16,6 +17,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material3.*
@@ -32,9 +34,8 @@ import dev.openfreellm.router.ui.screens.*
 import dev.openfreellm.router.ui.theme.EmeraldHealthy
 import dev.openfreellm.router.ui.theme.FreeLlmApiTheme
 
-enum class AppTab(val label: String) {
+enum class SettingsSection(val label: String) {
     MODELS("Models"),
-    PLAYGROUND("Playground"),
     KEYS("Keys"),
     ANALYTICS("Analytics"),
     GATEWAY("Gateway")
@@ -56,8 +57,13 @@ class MainActivity : ComponentActivity() {
         setContent {
             val settings by viewModel.settings.collectAsState()
             val gatewayState by viewModel.gatewayState.collectAsState()
-            var activeTab by remember { mutableStateOf(AppTab.MODELS) }
+            var showSettings by remember { mutableStateOf(false) }
+            var activeSection by remember { mutableStateOf(SettingsSection.MODELS) }
             val snackbarHostState = remember { SnackbarHostState() }
+
+            BackHandler(enabled = showSettings) {
+                showSettings = false
+            }
 
             LaunchedEffect(Unit) {
                 viewModel.snackbarMessage.collect { msg ->
@@ -71,120 +77,134 @@ class MainActivity : ComponentActivity() {
                     containerColor = MaterialTheme.colorScheme.background,
                     snackbarHost = { SnackbarHost(snackbarHostState) },
                     topBar = {
-                        // Top horizontal navbar matching github.com/tashfeenahmed/freellmapi
-                        Surface(
-                            color = MaterialTheme.colorScheme.surface,
-                            modifier = Modifier.fillMaxWidth().statusBarsPadding()
-                        ) {
-                            Column {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 14.dp, vertical = 10.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween
-                                ) {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(8.dp)
-                                                .clip(CircleShape)
-                                                .background(if (gatewayState.running) EmeraldHealthy else MaterialTheme.colorScheme.onSurface)
-                                        )
-                                        Spacer(Modifier.width(7.dp))
-                                        Text(
-                                            text = "FreeLLMAPI",
-                                            fontWeight = FontWeight.Bold,
-                                            fontSize = 15.sp,
-                                            color = MaterialTheme.colorScheme.onSurface
-                                        )
-                                    }
-
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        if (gatewayState.running) {
-                                            Text(
-                                                text = ":${gatewayState.port}",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = EmeraldHealthy,
-                                                modifier = Modifier.padding(end = 6.dp)
-                                            )
-                                        }
-                                        IconButton(
-                                            onClick = {
-                                                val next = if (settings.themeMode == "dark") "light" else "dark"
-                                                viewModel.store.updateSettings { it.copy(themeMode = next) }
-                                            },
-                                            modifier = Modifier.size(32.dp)
-                                        ) {
-                                            Icon(
-                                                imageVector = if (settings.themeMode == "dark") Icons.Default.LightMode else Icons.Default.DarkMode,
-                                                contentDescription = "Toggle Theme",
-                                                modifier = Modifier.size(18.dp),
-                                                tint = MaterialTheme.colorScheme.onSurfaceVariant
-                                            )
-                                        }
-                                    }
-                                }
-
-                                // Horizontal top nav tabs with sharp bottom underline indicator
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .horizontalScroll(rememberScrollState())
-                                        .padding(horizontal = 14.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(20.dp)
-                                ) {
-                                    AppTab.entries.forEach { tab ->
-                                        val selected = activeTab == tab
-                                        Column(
-                                            horizontalAlignment = Alignment.CenterHorizontally,
-                                            modifier = Modifier
-                                                .clickable { activeTab = tab }
-                                                .padding(top = 2.dp)
-                                        ) {
-                                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                                Text(
-                                                    text = tab.label,
-                                                    fontSize = 13.sp,
-                                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                                                    color = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
-                                                    modifier = Modifier.padding(bottom = 8.dp)
+                        if (showSettings) {
+                            // GitHub-matched Settings workspace header with top-left Back to Chat
+                            Surface(
+                                color = MaterialTheme.colorScheme.surface,
+                                modifier = Modifier.fillMaxWidth().statusBarsPadding()
+                            ) {
+                                Column {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 8.dp, vertical = 6.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            IconButton(onClick = { showSettings = false }) {
+                                                Icon(
+                                                    Icons.AutoMirrored.Filled.ArrowBack,
+                                                    contentDescription = "Back to Chat",
+                                                    tint = MaterialTheme.colorScheme.onSurface
                                                 )
-                                                if (tab == AppTab.GATEWAY && gatewayState.running) {
-                                                    Spacer(Modifier.width(4.dp))
-                                                    Box(
-                                                        Modifier
-                                                            .padding(bottom = 8.dp)
-                                                            .size(6.dp)
-                                                            .clip(CircleShape)
-                                                            .background(EmeraldHealthy)
-                                                    )
-                                                }
                                             }
                                             Box(
                                                 modifier = Modifier
-                                                    .width(44.dp)
-                                                    .height(2.dp)
-                                                    .background(
-                                                        if (selected) MaterialTheme.colorScheme.onSurface
-                                                        else MaterialTheme.colorScheme.surface
-                                                    )
+                                                    .size(8.dp)
+                                                    .clip(CircleShape)
+                                                    .background(if (gatewayState.running) EmeraldHealthy else MaterialTheme.colorScheme.onSurface)
+                                            )
+                                            Spacer(Modifier.width(7.dp))
+                                            Text(
+                                                text = "FreeLLMAPI Settings",
+                                                fontWeight = FontWeight.Bold,
+                                                fontSize = 15.sp,
+                                                color = MaterialTheme.colorScheme.onSurface
                                             )
                                         }
+
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            if (gatewayState.running) {
+                                                Text(
+                                                    text = ":${gatewayState.port}",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = EmeraldHealthy,
+                                                    modifier = Modifier.padding(end = 4.dp)
+                                                )
+                                            }
+                                            IconButton(
+                                                onClick = {
+                                                    val next = if (settings.themeMode == "dark") "light" else "dark"
+                                                    viewModel.store.updateSettings { it.copy(themeMode = next) }
+                                                }
+                                            ) {
+                                                Icon(
+                                                    imageVector = if (settings.themeMode == "dark") Icons.Default.LightMode else Icons.Default.DarkMode,
+                                                    contentDescription = "Toggle Theme",
+                                                    modifier = Modifier.size(19.dp),
+                                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                            }
+                                        }
                                     }
+
+                                    // Horizontal Settings sections matching GitHub navbar
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .horizontalScroll(rememberScrollState())
+                                            .padding(horizontal = 16.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(22.dp)
+                                    ) {
+                                        SettingsSection.entries.forEach { sec ->
+                                            val selected = activeSection == sec
+                                            Column(
+                                                horizontalAlignment = Alignment.CenterHorizontally,
+                                                modifier = Modifier
+                                                    .clickable { activeSection = sec }
+                                                    .padding(top = 2.dp)
+                                            ) {
+                                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                                    Text(
+                                                        text = sec.label,
+                                                        fontSize = 13.sp,
+                                                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                                        color = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                                                        modifier = Modifier.padding(bottom = 8.dp)
+                                                    )
+                                                    if (sec == SettingsSection.GATEWAY && gatewayState.running) {
+                                                        Spacer(Modifier.width(4.dp))
+                                                        Box(
+                                                            Modifier
+                                                                .padding(bottom = 8.dp)
+                                                                .size(6.dp)
+                                                                .clip(CircleShape)
+                                                                .background(EmeraldHealthy)
+                                                        )
+                                                    }
+                                                }
+                                                Box(
+                                                    modifier = Modifier
+                                                        .width(46.dp)
+                                                        .height(2.dp)
+                                                        .background(
+                                                            if (selected) MaterialTheme.colorScheme.onSurface
+                                                            else MaterialTheme.colorScheme.surface
+                                                        )
+                                                )
+                                            }
+                                        }
+                                    }
+                                    HorizontalDivider(color = MaterialTheme.colorScheme.outline)
                                 }
-                                HorizontalDivider(color = MaterialTheme.colorScheme.outline)
                             }
                         }
                     }
                 ) { innerPadding ->
                     Box(modifier = Modifier.fillMaxSize().padding(innerPadding).navigationBarsPadding()) {
-                        when (activeTab) {
-                            AppTab.MODELS -> ModelsRoutingScreen(viewModel)
-                            AppTab.PLAYGROUND -> PlaygroundScreen(viewModel)
-                            AppTab.KEYS -> KeysVaultScreen(viewModel)
-                            AppTab.ANALYTICS -> AnalyticsScreen(viewModel)
-                            AppTab.GATEWAY -> GatewayScreen(viewModel)
+                        if (!showSettings) {
+                            PlaygroundScreen(
+                                vm = viewModel,
+                                onOpenSettings = { showSettings = true }
+                            )
+                        } else {
+                            when (activeSection) {
+                                SettingsSection.MODELS -> ModelsRoutingScreen(viewModel)
+                                SettingsSection.KEYS -> KeysVaultScreen(viewModel)
+                                SettingsSection.ANALYTICS -> AnalyticsScreen(viewModel)
+                                SettingsSection.GATEWAY -> GatewayScreen(viewModel)
+                            }
                         }
                     }
                 }

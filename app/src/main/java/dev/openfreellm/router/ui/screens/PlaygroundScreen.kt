@@ -19,6 +19,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
@@ -28,7 +29,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -44,10 +44,14 @@ import java.io.ByteArrayOutputStream
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun PlaygroundScreen(vm: MainViewModel) {
+fun PlaygroundScreen(
+    vm: MainViewModel,
+    onOpenSettings: () -> Unit = {}
+) {
     val context = LocalContext.current
     val chatState by vm.chatState.collectAsState()
     val settings by vm.settings.collectAsState()
+    val gatewayState by vm.gatewayState.collectAsState()
     val profiles by vm.profiles.collectAsState()
     val conversations by vm.conversations.collectAsState()
     val models by vm.models.collectAsState()
@@ -99,7 +103,7 @@ fun PlaygroundScreen(vm: MainViewModel) {
     }
 
     val selectorLabel = when {
-        settings.fusionEnabled -> "Fusion (${settings.fusionPanelSize} models)"
+        settings.fusionEnabled -> "Fusion (${settings.fusionPanelSize}x)"
         chatState.selectedModelSpec == "auto" -> "Auto (fallback chain)"
         else -> chatState.selectedModelSpec
     }
@@ -108,256 +112,319 @@ fun PlaygroundScreen(vm: MainViewModel) {
         modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
-            .padding(horizontal = 14.dp, vertical = 12.dp)
+            .statusBarsPadding()
     ) {
-        // Header matching playground.png
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.Top
-        ) {
-            Column(Modifier.weight(1f)) {
-                Text("Playground", style = MaterialTheme.typography.headlineSmall)
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    "Send a chat completion through the router and see which provider serves it.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-            Row {
-                IconButton(onClick = { showConversationsSheet = true }, modifier = Modifier.size(34.dp)) {
-                    Icon(Icons.Default.History, "History", Modifier.size(18.dp))
+        // Dedicated Chat Header: Settings button on TOP-LEFT, Model Selector center, History + New Chat right
+        Surface(color = MaterialTheme.colorScheme.surface) {
+            Column {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 8.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    // Settings button in TOP-LEFT
+                    Box {
+                        IconButton(
+                            onClick = onOpenSettings,
+                            modifier = Modifier.size(38.dp)
+                        ) {
+                            Icon(
+                                Icons.Default.Settings,
+                                contentDescription = "Settings",
+                                modifier = Modifier.size(21.dp),
+                                tint = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                        if (gatewayState.running) {
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .padding(top = 6.dp, end = 6.dp)
+                                    .size(7.dp)
+                                    .clip(CircleShape)
+                                    .background(EmeraldHealthy)
+                            )
+                        }
+                    }
+
+                    // Model / Fallback Chain Selector Pill in center
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(9.dp))
+                            .background(MaterialTheme.colorScheme.surface)
+                            .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(9.dp))
+                            .clickable { showModelPicker = true }
+                            .padding(horizontal = 11.dp, vertical = 7.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                            Box(
+                                Modifier
+                                    .size(7.dp)
+                                    .clip(CircleShape)
+                                    .background(MaterialTheme.colorScheme.onSurface)
+                            )
+                            Spacer(Modifier.width(7.dp))
+                            Text(
+                                text = selectorLabel,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Medium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Icon(
+                            Icons.Default.UnfoldMore,
+                            null,
+                            Modifier.size(16.dp),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+
+                    IconButton(
+                        onClick = { showConversationsSheet = true },
+                        modifier = Modifier.size(36.dp)
+                    ) {
+                        Icon(
+                            Icons.Default.History,
+                            contentDescription = "Chat History",
+                            modifier = Modifier.size(19.dp),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+
+                    IconButton(
+                        onClick = { vm.startNewConversation() },
+                        modifier = Modifier.size(36.dp)
+                    ) {
+                        Icon(
+                            Icons.Default.AddComment,
+                            contentDescription = "New Chat",
+                            modifier = Modifier.size(19.dp),
+                            tint = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
                 }
-                IconButton(onClick = { vm.startNewConversation() }, modifier = Modifier.size(34.dp)) {
-                    Icon(Icons.Default.AddComment, "New chat", Modifier.size(18.dp))
-                }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outline)
             }
         }
 
-        Spacer(Modifier.height(10.dp))
-
-        // Selector + Fusion / Compress pills row (matches playground.png dropdown + pro toggles)
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Row(
-                modifier = Modifier
-                    .weight(1f)
-                    .clip(RoundedCornerShape(9.dp))
-                    .background(MaterialTheme.colorScheme.surface)
-                    .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(9.dp))
-                    .clickable { showModelPicker = true }
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(selectorLabel, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                Icon(Icons.Default.UnfoldMore, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-
-            Box(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(if (settings.fusionEnabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface)
-                    .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(8.dp))
-                    .clickable { vm.store.updateSettings { it.copy(fusionEnabled = !it.fusionEnabled) } }
-                    .padding(horizontal = 10.dp, vertical = 8.dp)
-            ) {
-                Text(
-                    "Fusion",
-                    fontSize = 12.sp,
-                    color = if (settings.fusionEnabled) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-
-            Box(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(if (settings.compressionEnabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface)
-                    .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(8.dp))
-                    .clickable { vm.store.updateSettings { it.copy(compressionEnabled = !it.compressionEnabled) } }
-                    .padding(horizontal = 10.dp, vertical = 8.dp)
-            ) {
-                Text(
-                    "Compress",
-                    fontSize = 12.sp,
-                    color = if (settings.compressionEnabled) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-        }
-
-        if (chatState.errorBanner != null) {
-            Spacer(Modifier.height(8.dp))
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(RoseIssue.copy(alpha = 0.08f))
-                    .border(1.dp, RoseIssue.copy(alpha = 0.35f), RoundedCornerShape(8.dp))
-                    .padding(10.dp)
-            ) {
-                Text(chatState.errorBanner.orEmpty(), fontSize = 12.sp, color = RoseIssue)
-            }
-        }
-
-        Spacer(Modifier.height(10.dp))
-
-        // Main hairline-bordered chat canvas (matches playground.png!)
-        Box(
+        Column(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(12.dp))
-                .background(MaterialTheme.colorScheme.surface)
-                .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(12.dp))
+                .padding(horizontal = 12.dp, vertical = 10.dp)
         ) {
-            if (chatState.messages.isEmpty() && !chatState.isGenerating) {
-                Column(
-                    modifier = Modifier.fillMaxSize().padding(24.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center
+            if (chatState.errorBanner != null) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 8.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(RoseIssue.copy(alpha = 0.08f))
+                        .border(1.dp, RoseIssue.copy(alpha = 0.35f), RoundedCornerShape(8.dp))
+                        .padding(10.dp)
                 ) {
-                    Text(
-                        "Send a message to get started.",
-                        style = MaterialTheme.typography.titleMedium,
-                        textAlign = TextAlign.Center
-                    )
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        "Using $selectorLabel. Switch models in the selector above.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center
-                    )
+                    Text(chatState.errorBanner.orEmpty(), fontSize = 12.sp, color = RoseIssue)
                 }
-            } else {
-                LazyColumn(
-                    state = listState,
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    items(chatState.messages, key = { it.id }) { msg ->
-                        EditorialChatBubble(
-                            message = msg,
-                            onCopy = {
-                                val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                cm.setPrimaryClip(ClipData.newPlainText("Response", msg.content))
-                                vm.emitMessage("Copied to clipboard")
-                            }
+            }
+
+            // Main clean bordered chat canvas (matching GitHub Playground chat aesthetic)
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(MaterialTheme.colorScheme.surface)
+                    .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(12.dp))
+            ) {
+                if (chatState.messages.isEmpty() && !chatState.isGenerating) {
+                    Column(
+                        modifier = Modifier.fillMaxSize().padding(24.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        Text(
+                            "Send a message to get started.",
+                            style = MaterialTheme.typography.titleMedium,
+                            textAlign = TextAlign.Center
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            "Using $selectorLabel. Tap Settings (top-left) to manage models, keys, analytics & gateway.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center
                         )
                     }
-                    if (chatState.isGenerating) {
-                        item(key = "streaming") {
-                            EditorialStreamingBubble(chatState.streamingContent, chatState.streamingReasoning, settings.fusionEnabled)
+                } else {
+                    LazyColumn(
+                        state = listState,
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        items(chatState.messages, key = { it.id }) { msg ->
+                            EditorialChatBubble(
+                                message = msg,
+                                onCopy = {
+                                    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                    cm.setPrimaryClip(ClipData.newPlainText("Response", msg.content))
+                                    vm.emitMessage("Copied to clipboard")
+                                }
+                            )
+                        }
+                        if (chatState.isGenerating) {
+                            item(key = "streaming") {
+                                EditorialStreamingBubble(
+                                    chatState.streamingContent,
+                                    chatState.streamingReasoning,
+                                    settings.fusionEnabled
+                                )
+                            }
                         }
                     }
                 }
             }
-        }
 
-        Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(8.dp))
 
-        // Collapsible "> System prompt" bar (matches bottom of playground.png!)
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(10.dp))
-                .background(MaterialTheme.colorScheme.surface)
-                .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(10.dp))
-                .padding(horizontal = 10.dp, vertical = 6.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth().clickable { showSystemPrompt = !showSystemPrompt },
-                verticalAlignment = Alignment.CenterVertically
+            // Compact inline controls row: > System prompt + Fusion + Compress
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(MaterialTheme.colorScheme.surface)
+                    .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(10.dp))
+                    .padding(horizontal = 10.dp, vertical = 6.dp)
             ) {
-                Icon(
-                    if (showSystemPrompt) Icons.Default.ExpandMore else Icons.Default.ChevronRight,
-                    null,
-                    Modifier.size(16.dp),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Spacer(Modifier.width(4.dp))
-                Text(
-                    if (chatState.systemPrompt.isBlank()) "System prompt" else "System prompt (active)",
-                    fontSize = 12.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-            AnimatedVisibility(visible = showSystemPrompt) {
-                OutlinedTextField(
-                    value = chatState.systemPrompt,
-                    onValueChange = { vm.setSystemPrompt(it) },
-                    placeholder = { Text("Optional system instructions...", fontSize = 12.sp) },
-                    minLines = 2,
-                    maxLines = 4,
-                    modifier = Modifier.fillMaxWidth().padding(top = 6.dp)
-                )
-            }
-        }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(
+                        modifier = Modifier.weight(1f).clickable { showSystemPrompt = !showSystemPrompt },
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            if (showSystemPrompt) Icons.Default.ExpandMore else Icons.Default.ChevronRight,
+                            null,
+                            Modifier.size(16.dp),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Text(
+                            if (chatState.systemPrompt.isBlank()) "System prompt" else "System prompt (active)",
+                            fontSize = 12.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
 
-        // Pending Attachments strip
-        if (chatState.pendingAttachments.isNotEmpty()) {
-            Spacer(Modifier.height(6.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                chatState.pendingAttachments.forEachIndexed { idx, att ->
-                    InputChip(
-                        selected = true,
-                        onClick = { vm.removeAttachment(idx) },
-                        label = { Text(att.name, fontSize = 11.sp) },
-                        trailingIcon = { Icon(Icons.Default.Close, null, Modifier.size(14.dp)) }
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(if (settings.fusionEnabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant)
+                                .clickable { vm.store.updateSettings { it.copy(fusionEnabled = !it.fusionEnabled) } }
+                                .padding(horizontal = 8.dp, vertical = 3.dp)
+                        ) {
+                            Text(
+                                "Fusion",
+                                fontSize = 11.sp,
+                                color = if (settings.fusionEnabled) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(if (settings.compressionEnabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant)
+                                .clickable { vm.store.updateSettings { it.copy(compressionEnabled = !it.compressionEnabled) } }
+                                .padding(horizontal = 8.dp, vertical = 3.dp)
+                        ) {
+                            Text(
+                                "Compress",
+                                fontSize = 11.sp,
+                                color = if (settings.compressionEnabled) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+                AnimatedVisibility(visible = showSystemPrompt) {
+                    OutlinedTextField(
+                        value = chatState.systemPrompt,
+                        onValueChange = { vm.setSystemPrompt(it) },
+                        placeholder = { Text("Optional system instructions...", fontSize = 12.sp) },
+                        minLines = 2,
+                        maxLines = 4,
+                        modifier = Modifier.fillMaxWidth().padding(top = 6.dp)
                     )
                 }
             }
-        }
 
-        Spacer(Modifier.height(8.dp))
-
-        // Message Composer
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.Bottom,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            IconButton(onClick = { imagePicker.launch("image/*") }, modifier = Modifier.size(40.dp)) {
-                Icon(Icons.Default.AddPhotoAlternate, "Attach image", Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            IconButton(onClick = { filePicker.launch(arrayOf("text/*", "application/json")) }, modifier = Modifier.size(40.dp)) {
-                Icon(Icons.Default.AttachFile, "Attach file", Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            OutlinedTextField(
-                value = inputText,
-                onValueChange = { inputText = it },
-                placeholder = { Text("Type a message...", fontSize = 13.sp) },
-                maxLines = 4,
-                shape = RoundedCornerShape(10.dp),
-                modifier = Modifier.weight(1f)
-            )
-            if (chatState.isGenerating) {
-                FilledIconButton(
-                    onClick = { vm.stopGeneration() },
-                    colors = IconButtonDefaults.filledIconButtonColors(containerColor = RoseIssue),
-                    shape = RoundedCornerShape(10.dp)
+            if (chatState.pendingAttachments.isNotEmpty()) {
+                Spacer(Modifier.height(6.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    Icon(Icons.Default.Stop, "Stop")
+                    chatState.pendingAttachments.forEachIndexed { idx, att ->
+                        InputChip(
+                            selected = true,
+                            onClick = { vm.removeAttachment(idx) },
+                            label = { Text(att.name, fontSize = 11.sp) },
+                            trailingIcon = { Icon(Icons.Default.Close, null, Modifier.size(14.dp)) }
+                        )
+                    }
                 }
-            } else {
-                FilledIconButton(
-                    onClick = {
-                        val t = inputText
-                        inputText = ""
-                        vm.sendMessage(t)
-                    },
-                    enabled = inputText.isNotBlank() || chatState.pendingAttachments.isNotEmpty(),
-                    shape = RoundedCornerShape(10.dp)
-                ) {
-                    Icon(Icons.AutoMirrored.Filled.Send, "Send")
+            }
+
+            Spacer(Modifier.height(8.dp))
+
+            // Message Composer
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.Bottom,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                IconButton(onClick = { imagePicker.launch("image/*") }, modifier = Modifier.size(40.dp)) {
+                    Icon(Icons.Default.AddPhotoAlternate, "Attach image", Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                IconButton(onClick = { filePicker.launch(arrayOf("text/*", "application/json")) }, modifier = Modifier.size(40.dp)) {
+                    Icon(Icons.Default.AttachFile, "Attach file", Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                OutlinedTextField(
+                    value = inputText,
+                    onValueChange = { inputText = it },
+                    placeholder = { Text("Message FreeLLMAPI...", fontSize = 13.sp) },
+                    maxLines = 4,
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.weight(1f)
+                )
+                if (chatState.isGenerating) {
+                    FilledIconButton(
+                        onClick = { vm.stopGeneration() },
+                        colors = IconButtonDefaults.filledIconButtonColors(containerColor = RoseIssue),
+                        shape = RoundedCornerShape(10.dp)
+                    ) {
+                        Icon(Icons.Default.Stop, "Stop")
+                    }
+                } else {
+                    FilledIconButton(
+                        onClick = {
+                            val t = inputText
+                            inputText = ""
+                            vm.sendMessage(t)
+                        },
+                        enabled = inputText.isNotBlank() || chatState.pendingAttachments.isNotEmpty(),
+                        shape = RoundedCornerShape(10.dp)
+                    ) {
+                        Icon(Icons.AutoMirrored.Filled.Send, "Send")
+                    }
                 }
             }
         }
